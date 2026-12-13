@@ -419,6 +419,23 @@ if (error) throw error;
       node.append(dot, name); remoteCursorLayer.appendChild(node);
     });
   }
+  function updateRemoteCursor(e) {
+  if (!roomChannel || e.pointerType === 'touch') return;
+
+  const now = Date.now();
+  if (now - cursorSendAt < 50) return;
+  cursorSendAt = now;
+
+  roomChannel.track({
+    id: clientId,
+    name: (collabName.value.trim() || 'Guest').slice(0,24),
+    color: '#4da6ff',
+    x: e.clientX,
+    y: e.clientY
+  }).then(result => {
+    if (result !== 'ok') console.warn('Cursor update failed:', result);
+  }).catch(error => console.warn('Cursor update failed:', error));
+}
   async function connectToRoom(code) {
     if (!supabaseClient) throw new Error('Supabase did not load. Check your internet connection and refresh.');
     if (roomChannel) { await supabaseClient.removeChannel(roomChannel); roomChannel = null; }
@@ -795,6 +812,7 @@ function hitImageHandle(x, y) {
   canvas.addEventListener('pointermove', (e) => {
     lastPointer = pos(e);
     moveCursor(e);
+    updateRemoteCursor(e);
     if (resizingImage && resizeStart) {
   const dx = e.clientX - resizeStart.pointerX;
   const dy = e.clientY - resizeStart.pointerY;
