@@ -915,7 +915,19 @@ function hitImageHandle(x, y) {
     cursor.classList.toggle('eraser', erasing);
     cursor.classList.toggle('highlighter', highlighting);
   }
-  canvas.addEventListener('pointerleave', () => cursor.classList.remove('on'));
+  canvas.addEventListener('pointerleave', () => {
+  cursor.classList.remove('on');
+
+  if (roomChannel) {
+    roomChannel.track({
+      id: clientId,
+      name: (collabName.value.trim() || 'Guest').slice(0,24),
+      color: '#4da6ff',
+      x: -1,
+      y: -1
+    });
+  }
+});
   canvas.addEventListener('pointerenter', (e) => moveCursor(e));
 
   /* ---------- clipboard paste ---------- */
