@@ -405,46 +405,34 @@ if (error) throw error;
     syncTextControls(); redraw();
   }
   function renderPresence() {
-    if (!roomChannel) return;
-        const state = roomChannel.presenceState();
-    const people = Object.values(state).flat();
-    participantCount.textContent = `${people.length} participant${people.length === 1 ? '' : 's'} detected`;
-    remoteCursors.clear();
-    Object.values(state).flat().forEach(p => {
-  if (
-    p.id !== clientId &&
-    Number.isFinite(p.x) &&
-    Number.isFinite(p.y) &&
-    p.x >= 0 &&
-    p.y >= 0
-  ) {
-    remoteCursors.set(p.id, p);
-  }
-});
-    remoteCursorLayer.innerHTML = '';
-    remoteCursors.forEach(p => {
-      const node = document.createElement('div'); node.className = 'remote-cursor';
-      node.style.left = p.x + 'px'; node.style.top = p.y + 'px'; node.style.setProperty('--cursor-color', p.color || '#4da6ff');
-      const dot = document.createElement('i'), name = document.createElement('span'); name.textContent = p.name || 'Guest';
-      node.append(dot, name); remoteCursorLayer.appendChild(node);
-    });
-  }
+  if (!roomChannel) return;
+
+  const state = roomChannel.presenceState();
+  const people = Object.values(state).flat();
+
+  participantCount.textContent =
+    `${people.length} participant${people.length === 1 ? '' : 's'} detected`;
+}
   function updateRemoteCursor(e) {
   if (!roomChannel || e.pointerType === 'touch') return;
 
   const now = Date.now();
-  if (now - cursorSendAt < 50) return;
+  if (now - cursorSendAt < 40) return;
   cursorSendAt = now;
 
-  roomChannel.track({
-    id: clientId,
-    name: (collabName.value.trim() || 'Guest').slice(0,24),
-    color: '#4da6ff',
-    x: e.clientX,
-    y: e.clientY
+  roomChannel.send({
+    type: 'broadcast',
+    event: 'cursor_move',
+    payload: {
+      id: clientId,
+      name: (collabName.value.trim() || 'Guest').slice(0,24),
+      color: '#4da6ff',
+      x: e.clientX,
+      y: e.clientY
+    }
   }).then(result => {
-    if (result !== 'ok') console.warn('Cursor update failed:', result);
-  }).catch(error => console.warn('Cursor update failed:', error));
+    if (result !== 'ok') console.warn('Cursor broadcast failed:', result);
+  }).catch(error => console.warn('Cursor broadcast failed:', error));
 }
   async function connectToRoom(code) {
     if (!supabaseClient) throw new Error('Supabase did not load. Check your internet connection and refresh.');
@@ -453,6 +441,37 @@ if (error) throw error;
     roomChannel = supabaseClient.channel('sketchpad-' + roomCode, { config: { broadcast: { self: false }, presence: { key: clientId } } });
     roomChannel.on('broadcast', { event: 'board_event' }, ({ payload }) => {
       if (loadingRoom) queuedRoomEvents.push(payload); else applyRemoteEvent(payload);
+      roomChannel.on('broadcast', { event: 'cursor_move' }, ({ payload }) => {
+  if (!payload || payload.id === clientId) return;
+
+  if (payload.x < 0 || payload.y < 0) {
+    const old = [...remoteCursorLayer.children].find(
+      node => node.dataset.cursorId === payload.id
+    );
+    if (old) old.remove();
+    return;
+  }
+
+  let node = [...remoteCursorLayer.children].find(
+    node => node.dataset.cursorId === payload.id
+  );
+
+  if (!node) {
+    node = document.createElement('div');
+    node.className = 'remote-cursor';
+    node.dataset.cursorId = payload.id;
+
+    const dot = document.createElement('i');
+    const name = document.createElement('span');
+    node.append(dot, name);
+    remoteCursorLayer.appendChild(node);
+  }
+
+  node.style.left = payload.x + 'px';
+  node.style.top = payload.y + 'px';
+  node.style.setProperty('--cursor-color', payload.color || '#4da6ff');
+  node.querySelector('span').textContent = payload.name || 'Guest';
+});
     });
     roomChannel.on('presence', { event: 'sync' }, renderPresence);
     roomChannel.on('presence', { event: 'join' }, renderPresence);
@@ -918,15 +937,17 @@ function hitImageHandle(x, y) {
   canvas.addEventListener('pointerleave', () => {
   cursor.classList.remove('on');
 
-  if (roomChannel) {
-    roomChannel.track({
+  if (!roomChannel) return;
+
+  roomChannel.send({
+    type: 'broadcast',
+    event: 'cursor_move',
+    payload: {
       id: clientId,
-      name: (collabName.value.trim() || 'Guest').slice(0,24),
-      color: '#4da6ff',
       x: -1,
       y: -1
-    });
-  }
+    }
+  });
 });
   canvas.addEventListener('pointerenter', (e) => moveCursor(e));
 
