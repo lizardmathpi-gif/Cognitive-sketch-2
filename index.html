@@ -435,44 +435,60 @@ if (error) throw error;
   }).catch(error => console.warn('Cursor broadcast failed:', error));
 }
   async function connectToRoom(code) {
-    if (!supabaseClient) throw new Error('Supabase did not load. Check your internet connection and refresh.');
-    if (roomChannel) { await supabaseClient.removeChannel(roomChannel); roomChannel = null; }
-    roomCode = String(code).trim().toUpperCase(); loadingRoom = true; queuedRoomEvents = []; lastRemoteEventId = 0;
-    roomChannel = supabaseClient.channel('sketchpad-' + roomCode, { config: { broadcast: { self: false }, presence: { key: clientId } } });
-    roomChannel.on('broadcast', { event: 'board_event' }, ({ payload }) => {
-      if (loadingRoom) queuedRoomEvents.push(payload); else applyRemoteEvent(payload);
-      roomChannel.on('broadcast', { event: 'cursor_move' }, ({ payload }) => {
-  if (!payload || payload.id === clientId) return;
+  if (!supabaseClient) throw new Error('Supabase did not load. Check your internet connection and refresh.');
+  if (roomChannel) {
+    await supabaseClient.removeChannel(roomChannel);
+    roomChannel = null;
+  }
 
-  if (payload.x < 0 || payload.y < 0) {
-    const old = [...remoteCursorLayer.children].find(
+  roomCode = String(code).trim().toUpperCase();
+  loadingRoom = true;
+  queuedRoomEvents = [];
+  lastRemoteEventId = 0;
+
+  roomChannel = supabaseClient.channel('sketchpad-' + roomCode, {
+    config: {
+      broadcast: { self: false },
+      presence: { key: clientId }
+    }
+  });
+
+  roomChannel.on('broadcast', { event: 'board_event' }, ({ payload }) => {
+    if (loadingRoom) queuedRoomEvents.push(payload);
+    else applyRemoteEvent(payload);
+  });
+
+  roomChannel.on('broadcast', { event: 'cursor_move' }, ({ payload }) => {
+    if (!payload || payload.id === clientId) return;
+
+    if (payload.x < 0 || payload.y < 0) {
+      const old = [...remoteCursorLayer.children].find(
+        node => node.dataset.cursorId === payload.id
+      );
+      if (old) old.remove();
+      return;
+    }
+
+    let node = [...remoteCursorLayer.children].find(
       node => node.dataset.cursorId === payload.id
     );
-    if (old) old.remove();
-    return;
-  }
 
-  let node = [...remoteCursorLayer.children].find(
-    node => node.dataset.cursorId === payload.id
-  );
+    if (!node) {
+      node = document.createElement('div');
+      node.className = 'remote-cursor';
+      node.dataset.cursorId = payload.id;
 
-  if (!node) {
-    node = document.createElement('div');
-    node.className = 'remote-cursor';
-    node.dataset.cursorId = payload.id;
+      const dot = document.createElement('i');
+      const name = document.createElement('span');
+      node.append(dot, name);
+      remoteCursorLayer.appendChild(node);
+    }
 
-    const dot = document.createElement('i');
-    const name = document.createElement('span');
-    node.append(dot, name);
-    remoteCursorLayer.appendChild(node);
-  }
-
-  node.style.left = payload.x + 'px';
-  node.style.top = payload.y + 'px';
-  node.style.setProperty('--cursor-color', payload.color || '#4da6ff');
-  node.querySelector('span').textContent = payload.name || 'Guest';
-});
-    });
+    node.style.left = payload.x + 'px';
+    node.style.top = payload.y + 'px';
+    node.style.setProperty('--cursor-color', payload.color || '#4da6ff');
+    node.querySelector('span').textContent = payload.name || 'Guest';
+  });
     roomChannel.on('presence', { event: 'sync' }, renderPresence);
     roomChannel.on('presence', { event: 'join' }, renderPresence);
     roomChannel.on('presence', { event: 'leave' }, renderPresence);
