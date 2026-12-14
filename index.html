@@ -410,7 +410,17 @@ if (error) throw error;
     const people = Object.values(state).flat();
     participantCount.textContent = `${people.length} participant${people.length === 1 ? '' : 's'} detected`;
     remoteCursors.clear();
-    Object.values(state).flat().forEach(p => { if (p.id !== clientId && Number.isFinite(p.x) && Number.isFinite(p.y)) remoteCursors.set(p.id, p); });
+    Object.values(state).flat().forEach(p => {
+  if (
+    p.id !== clientId &&
+    Number.isFinite(p.x) &&
+    Number.isFinite(p.y) &&
+    p.x >= 0 &&
+    p.y >= 0
+  ) {
+    remoteCursors.set(p.id, p);
+  }
+});
     remoteCursorLayer.innerHTML = '';
     remoteCursors.forEach(p => {
       const node = document.createElement('div'); node.className = 'remote-cursor';
